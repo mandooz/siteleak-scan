@@ -21,10 +21,10 @@ crons = ["0 */6 * * *"]
 SITE_NAME = "SiteLeakScan"
 CACHE_TTL_SECONDS = "1800"
 
-# Optional KV Namespace for public report caching, sitemap indexing, and distributed rate limiting.
-# To enable:
-#   1. Run: npx wrangler kv namespace create SCAN_KV
-#   2. Uncomment the block below and replace <YOUR_KV_NAMESPACE_ID> with the returned id.
-# [[kv_namespaces]]
-# binding = "SCAN_KV"
-# id = "<YOUR_KV_NAMESPACE_ID>"
+routes = [
+  { pattern = "scan.world360hub.com", custom_domain = true }
+]
+
+[[kv_namespaces]]
+binding = "SCAN_KV"
+id = "b5c8e63faa4d43ccacc4db19d375c6f7"
