@@ -597,7 +597,18 @@ export function renderLayout(meta: PageMeta, bodyHtml: string): string {
         <a href="/terms">Terms</a>
         <a href="/contact">Contact</a>
         <a href="/sitemap.xml">Sitemap</a>
+        <a href="/llms.txt">llms.txt</a>
       </div>
+    </div>
+    <div class="container" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:0.8rem">
+      <strong style="color:var(--text-muted)">World360 Tools:</strong>
+      <a href="https://world360hub.com">AI Tools Radar</a>
+      <a href="https://bench.world360hub.com">LocalAI Bench</a>
+      <a href="https://saas.world360hub.com">SaaS Exit Radar</a>
+      <a href="https://salary.world360hub.com">TrueSalaryMap</a>
+      <a href="https://visa.world360hub.com">VisaPulse</a>
+      <a href="https://en.media.world360hub.com">Media Pulse</a>
+      <a href="https://yallacalc.com">YallaCalc</a>
     </div>
   </footer>
 </body>
@@ -1286,7 +1297,11 @@ const CLIENT_INTERACTION_SCRIPT = `
 </script>
 `;
 
-export function renderHomePage(siteName: string, siteOrigin: string): string {
+export function renderHomePage(
+  siteName: string,
+  siteOrigin: string,
+  recentAudits: Array<{ domain: string; score: number; grade: string; critical: number; warning: number; scannedAt: string }> = []
+): string {
   const body = `
   <section class="hero">
     <div class="eyebrow">100% Live Edge Audit &middot; Instant Fix Code Generator</div>
@@ -1325,6 +1340,31 @@ export function renderHomePage(siteName: string, siteOrigin: string): string {
   ${renderAdSlot("heroBanner")}
 
   <div id="scan-results" class="hidden" aria-live="polite"></div>
+
+  ${recentAudits.length > 0 ? `
+  <section class="card" style="margin-top:24px" aria-label="Recently audited websites">
+    <div class="section-head">
+      <div>
+        <h2>Recently Audited Websites (Live Edge Directory)</h2>
+        <p class="section-sub">Auto-refreshed public domain reports stored on Cloudflare Edge KV — click any domain to inspect full findings and generated fix code.</p>
+      </div>
+      <span class="badge badge-good">${recentAudits.length} Live Reports</span>
+    </div>
+    <div class="partner-grid">
+      ${recentAudits
+        .map((a) => {
+          const t = scoreTone(a.score);
+          return `<a class="partner-card" href="/report/${encodeURIComponent(a.domain)}" style="color:var(--text);text-decoration:none">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <strong style="font-size:0.95rem;word-break:break-all">${escapeHtml(a.domain)}</strong>
+              <span class="badge badge-${t}">${escapeHtml(a.grade)} · ${a.score}/100</span>
+            </div>
+            <div style="font-size:0.8rem;color:var(--text-muted)">${a.critical} critical &middot; ${a.warning} warnings</div>
+          </a>`;
+        })
+        .join("")}
+    </div>
+  </section>` : ""}
 
   <section class="feature-grid" aria-label="Audit capabilities">
     <article class="feature-card">

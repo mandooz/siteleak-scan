@@ -11,12 +11,56 @@ import {
   renderTermsPage,
 } from "./ui.ts";
 
+export interface RecentAuditSummary {
+  domain: string;
+  score: number;
+  grade: string;
+  critical: number;
+  warning: number;
+  scannedAt: string;
+}
+
 const DEFAULT_CACHE_TTL_SECONDS = 1800;
 const RATE_LIMIT_MAX_PER_MIN = 20;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const MAX_LOCAL_RL_KEYS = 500;
 const MAX_SITEMAP_DOMAINS = 50;
 const SITEMAP_KV_KEY = "sitemap:domains";
+const RECENT_KV_KEY = "recent:audits";
+const AUTO_AUDIT_CURSOR_KEY = "cron:audit_cursor";
+const INDEXNOW_KEY = "w360idx2026a9f4c2e1";
+const CURATED_AUDIT_TARGETS = [
+  "world360hub.com",
+  "yallacalc.com",
+  "bench.world360hub.com",
+  "saas.world360hub.com",
+  "salary.world360hub.com",
+  "visa.world360hub.com",
+  "astro.build",
+  "cloudflare.com",
+  "github.com",
+  "huggingface.co",
+  "ollama.com",
+  "n8n.io",
+  "supabase.com",
+  "vercel.com",
+  "stripe.com",
+  "linear.app",
+  "notion.so",
+  "figma.com",
+  "openai.com",
+  "anthropic.com",
+  "mistral.ai",
+  "docker.com",
+  "netlify.com",
+  "fly.io",
+  "railway.app",
+  "tailwindcss.com",
+  "vite.dev",
+  "typescriptlang.org",
+  "resend.com",
+  "posthog.com",
+];
 
 interface LocalRateEntry {
   count: number;
@@ -261,6 +305,30 @@ async function persistReportToKv(
     ].slice(0, MAX_SITEMAP_DOMAINS);
 
     await env.SCAN_KV.put(SITEMAP_KV_KEY, JSON.stringify(updated));
+
+    const rawRecent = await env.SCAN_KV.get(RECENT_KV_KEY);
+    let recent: RecentAuditSummary[] = [];
+    if (rawRecent) {
+      try {
+        const parsed = JSON.parse(rawRecent);
+        if (Array.isArray(parsed)) recent = parsed as RecentAuditSummary[];
+      } catch {
+        recent = [];
+      }
+    }
+    const nextSummary: RecentAuditSummary = {
+      domain: report.domain,
+      score: report.scores.overall,
+      grade: report.scores.grade,
+      critical: report.counts.critical,
+      warning: report.counts.warning,
+      scannedAt: report.scannedAt,
+    };
+    const updatedRecent = [
+      nextSummary,
+      ...recent.filter((item) => item.domain !== report.domain),
+    ].slice(0, 24);
+    await env.SCAN_KV.put(RECENT_KV_KEY, JSON.stringify(updatedRecent));
   } catch (err) {
     console.error(
       JSON.stringify({
@@ -270,6 +338,40 @@ async function persistReportToKv(
       })
     );
   }
+}
+
+async function readRecentAudits(env: Env): Promise<RecentAuditSummary[]> {
+  if (!env.SCAN_KV) return [];
+  try {
+    const raw = await env.SCAN_KV.get(RECENT_KV_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RecentAuditSummary[]).slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
+
+function buildLlmsTxt(siteName: string, siteOrigin: string): string {
+  return [
+    `# ${siteName}`,
+    "",
+    `> Live Cloudflare Edge SEO, Redirect, Security Headers & AI-Readiness Leak Scanner with an Instant Copy-Paste Fix Code Generator.`,
+    "",
+    "## Core Endpoints",
+    `- [Live Scanner](${siteOrigin}/): Audit any public domain for HTTP/HTTPS/www duplicate-host leaks, canonical tags, AI bots (GPTBot, ClaudeBot, PerplexityBot), /llms.txt, and security headers.`,
+    `- [Methodology](${siteOrigin}/about): Full scoring weights and SSRF safety architecture.`,
+    `- [XML Sitemap](${siteOrigin}/sitemap.xml): Public index of verified live domain audit reports.`,
+    "",
+    "## World360 Network",
+    "- [World360 AI Tools Radar](https://world360hub.com)",
+    "- [LocalAI Bench](https://bench.world360hub.com)",
+    "- [SaaS Exit Radar](https://saas.world360hub.com)",
+    "- [TrueSalaryMap](https://salary.world360hub.com)",
+    "- [VisaPulse](https://visa.world360hub.com)",
+    "- [YallaCalc](https://yallacalc.com)",
+    "",
+  ].join("\n");
 }
 
 function buildRobotsTxt(siteOrigin: string): string {
@@ -585,9 +687,25 @@ export default {
         );
       }
 
+      if (pathname === "/llms.txt") {
+        return textResponse(
+          buildLlmsTxt(siteName, siteOrigin),
+          "text/markdown; charset=utf-8",
+          200,
+          { "Cache-Control": "public, max-age=3600" }
+        );
+      }
+
+      if (pathname === `/${INDEXNOW_KEY}.txt`) {
+        return textResponse(INDEXNOW_KEY, "text/plain; charset=utf-8", 200, {
+          "Cache-Control": "public, max-age=86400",
+        });
+      }
+
       if (pathname === "/") {
-        return htmlResponse(renderHomePage(siteName, siteOrigin), 200, {
-          "Cache-Control": "public, max-age=300",
+        const recentAudits = await readRecentAudits(env);
+        return htmlResponse(renderHomePage(siteName, siteOrigin, recentAudits), 200, {
+          "Cache-Control": "public, max-age=180",
         });
       }
 
@@ -687,6 +805,7 @@ export default {
         const validDomainOk = validateTargetDomain("example.com").ok;
 
         let kvStatus: "not_bound" | "ok" | "error" = "not_bound";
+        const autoAudited: string[] = [];
         if (env.SCAN_KV) {
           try {
             await env.SCAN_KV.put(
@@ -695,6 +814,27 @@ export default {
               { expirationTtl: 86400 }
             );
             kvStatus = "ok";
+
+            // Rotate through 2 curated public domains every 6 hours to keep public reports & sitemap fresh
+            const rawCursor = await env.SCAN_KV.get(AUTO_AUDIT_CURSOR_KEY);
+            const cursor = rawCursor ? Number.parseInt(rawCursor, 10) || 0 : 0;
+            const ttl = Math.max(getCacheTtl(env), 21600);
+            for (let i = 0; i < 2; i++) {
+              const target = CURATED_AUDIT_TARGETS[(cursor + i) % CURATED_AUDIT_TARGETS.length];
+              try {
+                const rep = await scanDomain(target);
+                if (rep.validForIndex) {
+                  await persistReportToKv(env, rep, ttl);
+                  autoAudited.push(`${target}:${rep.scores.overall}`);
+                }
+              } catch {
+                // Non-fatal single-target timeout
+              }
+            }
+            await env.SCAN_KV.put(
+              AUTO_AUDIT_CURSOR_KEY,
+              String((cursor + 2) % CURATED_AUDIT_TARGETS.length)
+            );
           } catch {
             kvStatus = "error";
           }
@@ -707,6 +847,7 @@ export default {
             scheduledTime: new Date(controller.scheduledTime).toISOString(),
             ssrfSelfCheckPassed: ssrfBlockOk && validDomainOk,
             kvStatus,
+            autoAudited,
           })
         );
       })()
