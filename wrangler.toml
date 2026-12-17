@@ -3,6 +3,10 @@ main = "src/index.ts"
 compatibility_date = "2026-12-17"
 compatibility_flags = ["nodejs_compat"]
 
+routes = [
+  { pattern = "scan.world360hub.com", custom_domain = true }
+]
+
 [observability]
 enabled = true
 
@@ -20,10 +24,6 @@ crons = ["0 */6 * * *"]
 [vars]
 SITE_NAME = "SiteLeakScan"
 CACHE_TTL_SECONDS = "1800"
-
-routes = [
-  { pattern = "scan.world360hub.com", custom_domain = true }
-]
 
 [[kv_namespaces]]
 binding = "SCAN_KV"
