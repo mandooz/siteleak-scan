@@ -1,0 +1,19 @@
+{
+  "name": "siteleak-scan",
+  "version": "1.0.0",
+  "description": "Live SEO, Redirect & AI-Readiness Leak Scanner + Instant Copy-Paste Fix Code Generator on Cloudflare Workers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test-scanner.mjs",
+    "check-bundle": "wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260601.0",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.173.1"
+  }
+}

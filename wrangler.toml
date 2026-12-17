@@ -1,0 +1,30 @@
+name = "siteleak-scan"
+main = "src/index.ts"
+compatibility_date = "2026-12-17"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.05
+
+[triggers]
+crons = ["0 */6 * * *"]
+
+[vars]
+SITE_NAME = "SiteLeakScan"
+CACHE_TTL_SECONDS = "1800"
+
+# Optional KV Namespace for public report caching, sitemap indexing, and distributed rate limiting.
+# To enable:
+#   1. Run: npx wrangler kv namespace create SCAN_KV
+#   2. Uncomment the block below and replace <YOUR_KV_NAMESPACE_ID> with the returned id.
+# [[kv_namespaces]]
+# binding = "SCAN_KV"
+# id = "<YOUR_KV_NAMESPACE_ID>"
